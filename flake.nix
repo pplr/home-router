@@ -202,6 +202,12 @@
           # run-qemu.sh honours a pre-set OVMF_FW when /usr/share/OVMF is absent.
           export OVMF_FW=${pkgs.OVMF.fd}/FV/OVMF.fd
           export BBPOSTCONF=${bbPostConf}
+          # The OpenWrt Image Builder runs apk under fakeroot, whose chown
+          # wrappers still attempt the real chown and only swallow EPERM.
+          # In this user namespace only our own uid is mapped, so chown to
+          # root fails with EINVAL instead and apk aborts with "failed to
+          # preserve ...: owner" on every file. Skip the real chown.
+          export FAKEROOTDONTTRYCHOWN=1
         '';
 
         runScript = "bash";
