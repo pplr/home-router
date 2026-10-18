@@ -210,8 +210,8 @@ ipv4     = "10.0.0.2"
 cert     = true
 target   = "qualcommax/ipq807x"
 profile  = "xiaomi_ax3600"
-version  = "25.12.0"
-sha256   = "347898b4dec0e8b3fe771a33c912d7191556251c8b20f19a680b6f35120326d8"
+version  = "25.12.5"
+sha256   = "81faa256975900d1d5f07d57c06881996802ef09f3d7ee27e74cb99136e7a6b5"
 extra_packages = ["ath11k-firmware-ipq8074"]
 
 [[aps.ax3600.radios]]
@@ -237,8 +237,8 @@ ipv4     = "10.0.0.3"
 cert     = true
 target   = "ramips/mt7621"
 profile  = "xiaomi_mi-router-3g"
-version  = "25.12.0"
-sha256   = "cc4cc7642ea7c26c8d57695466b86ec7c9c837585aa89649f8da700a6fdb1460"
+version  = "25.12.5"
+sha256   = "e825abe3659d510320ca7e5daf3b9471ca214208fe7bb90c4c6e2ed0a708fa07"
 extra_packages = []
 
 [[aps.r3g.radios]]
@@ -259,8 +259,8 @@ ipv4     = "10.0.0.4"
 cert     = true
 target   = "mediatek/filogic"
 profile  = "asus_rt-ax59u"
-version  = "25.12.4"
-sha256   = "8207da9d689f02d42833e4e8abc9eabb4ec63a433a7a26473296d3d2c489e257"
+version  = "25.12.5"
+sha256   = "7fb6cf626582ebcbfb46974da48c1eae577213f38879eaf6b1d982041e843461"
 extra_packages = []
 
 # ASUS RT-AX59U — MediaTek MT7986A (Filogic 830). Single internal MT7976
