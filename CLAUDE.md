@@ -386,6 +386,16 @@ Datasources are bound through `${ds_metrics}`/`${ds_logs}` variables (by plugin 
 UID. Router logs (journald: `_HOSTNAME`, `SYSLOG_IDENTIFIER`) and AP logs (syslog: `hostname`,
 `app_name`) are folded into common `host`/`source` fields with LogsQL `format` pipes.
 
+**Alerting is a Claude "superfan" on the NAS, also out of tree.** `monitoring/superfan/build.py
+--out DIR --nas-dir /mnt/…` writes a bundle whose `compose.yml` is a TrueNAS SCALE custom app
+("Install via YAML": stock images only, host paths on a dataset, uid 568): two vmalert instances (vmalert takes one datasource, so
+one for VM PromQL rules, one for VL `type: vlogs` rules) that notify `superfan.py`, which debounces
+alerts, has Claude investigate them with read-only VM/VL query tools, and posts to Slack (one thread
+per incident). Generated rules take per-AP VAP counts and DHCP pool sizes from `config.toml`;
+reviewed extras live in `monitoring/superfan/rules/{metrics,logs}/*.yml`. Rule files are emitted as
+JSON (valid YAML) to stay stdlib-only. The agent also gets a generated `context.md` network model —
+update `context_md()` when the topology or metric names change. See `monitoring/superfan/README.md`.
+
 **Firewall: no change needed.** Every consumer is on the fully-trusted `br-lan`, already
 covered by `iifname "br-lan" accept`: APs → VL `:514`, Grafana host → VM `:8428` + VL `:9428`,
 and VM → node_exporter is `127.0.0.1`. IoT stays default-drop (no VM/VL access). Retention is a
