@@ -19,6 +19,7 @@ Dev-shell constraints (several fixes ported from [OSSystems/yocto-env.nix](https
 - **`/etc/{passwd,group,shadow}`:** buildFHSEnv symlinks them to the host's, which breaks `groupadd --root` (ELOOP) and lacks the standard accounts. The flake binds writable copies (Debian system accounts + the invoking user) and mounts a tmpfs over `/run/nscd`, since glibc otherwise asks the host's nscd and never reads the files.
 - **`glibc.dev` + `linuxHeaders`:** perl-native's `Errno_pm.PL` needs a real `/usr/include/errno.h`.
 - **`gcc-ar`/`gcc-nm`/`gcc-ranlib`:** Nix's gcc wrapper omits them; the flake links them from the unwrapped gcc. `gcc-ar` is in `HOSTTOOLS_NONFATAL`, so its absence is silent until u-boot-tools-native fails with `gcc-ar: command not found`.
+- **`~/.ssh/config` from home-manager:** it is a symlink into the root-owned `/nix/store`, and inside the sandbox root is unmapped (shows as `nobody`), so ssh refuses it with `Bad owner or permissions on ~/.ssh/config`. The flake copies it (mode 600, yours) next to the `passwd` copy and `--ro-bind-try`s the copy over the link's final target — bwrap won't mount on a symlink. No copy, no bind when the config is already yours.
 - **`FAKEROOTDONTTRYCHOWN=1`:** the OpenWrt Image Builder runs `apk add` under fakeroot, which still tries the real `chown` and swallows only `EPERM`. In the bwrap user namespace only the invoking uid is mapped, so chown to root returns `EINVAL` instead, and `./aps/build.py` dies with `failed to preserve …: owner` on every file (`Error 99` from `package_install`).
 
 ```bash

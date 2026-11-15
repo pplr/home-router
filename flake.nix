@@ -171,6 +171,20 @@
           { ${pkgs.coreutils}/bin/cat ${baseGroup}; ${pkgs.getent}/bin/getent group "$(${pkgs.coreutils}/bin/id -g)"; } > "$HOME_ROUTER_ETC_RW/group"
           : > "$HOME_ROUTER_ETC_RW/shadow"
           ${pkgs.coreutils}/bin/chmod 644 "$HOME_ROUTER_ETC_RW/passwd" "$HOME_ROUTER_ETC_RW/group"
+
+          # ssh only reads a ~/.ssh/config owned by root or the user. A
+          # home-manager one is a symlink into the root-owned /nix/store,
+          # and only our uid is mapped in the sandbox, so root shows up as
+          # nobody there and ssh dies with "Bad owner or permissions". Hand
+          # the sandbox a private copy instead (--ro-bind-try below skips
+          # the bind when no copy is needed). bwrap won't mount on a
+          # symlink, so the copy goes over the link's final target.
+          ${pkgs.coreutils}/bin/rm -f "$HOME_ROUTER_ETC_RW/ssh_config"
+          HOME_ROUTER_SSH_CONFIG="$HOME/.ssh/config"
+          if [ -e "$HOME_ROUTER_SSH_CONFIG" ] && [ ! -O "$HOME_ROUTER_SSH_CONFIG" ]; then
+            ${pkgs.coreutils}/bin/install -m 600 "$HOME_ROUTER_SSH_CONFIG" "$HOME_ROUTER_ETC_RW/ssh_config"
+            HOME_ROUTER_SSH_CONFIG="$(${pkgs.coreutils}/bin/readlink -f "$HOME_ROUTER_SSH_CONFIG")"
+          fi
         '';
         extraBwrapArgs = lib.concatMap
           (name: [ "--bind" "\${HOME_ROUTER_ETC_RW}/${name}" "/etc/${name}" ])
@@ -178,7 +192,8 @@
         # NixOS runs nscd, and glibc asks its socket before reading the files
         # above, so getpwnam/getgrnam would answer from the host's database
         # (no `mail`, `audio` at the wrong gid). Hide it.
-        ++ [ "--tmpfs" "/run/nscd" ];
+        ++ [ "--tmpfs" "/run/nscd" ]
+        ++ [ "--ro-bind-try" "\${HOME_ROUTER_ETC_RW}/ssh_config" "\${HOME_ROUTER_SSH_CONFIG}" ];
         # A placeholder at /etc/X in the rootfs makes buildFHSEnv bind it
         # instead of symlinking to /.host-etc/X; the --bind above overlays it.
         extraBuildCommands = ''
