@@ -10,7 +10,7 @@ mistake that needs a serial console to undo:
 2. device: the board name matches the build profile
    (``xiaomi,ax3600`` ↔ ``xiaomi_ax3600``) and the hostname matches;
 3. upload over SSH (dropbear has no SFTP), re-hash on the device, and
-   ``sysupgrade -T`` to let OpenWrt validate the image for this board;
+   ``sysupgrade -T -n`` to let OpenWrt validate the image for this board;
 4. ``sysupgrade -n`` — the overlay is wiped, the image carries the
    whole configuration;
 5. wait for the AP to drop off and come back, then check the OpenWrt
@@ -107,7 +107,10 @@ def flash(plan: dict) -> None:
         _ssh(spec, f"rm -f {REMOTE_IMAGE}", check=False)
         raise DeployError(f"{spec.name}: upload corrupted (sha256 {remote} on the device)")
 
-    test = _ssh(spec, f"sysupgrade -T {REMOTE_IMAGE} 2>&1", check=False, rc=True)
+    # -n here too: without it the test assumes the config is kept and fails
+    # on a config-format change (swconfig→DSA, compat_version 1.0→1.1)
+    # that sysupgrade -n doesn't care about.
+    test = _ssh(spec, f"sysupgrade -T -n {REMOTE_IMAGE} 2>&1", check=False, rc=True)
     if test[0] != 0:
         _ssh(spec, f"rm -f {REMOTE_IMAGE}", check=False)
         raise DeployError(f"{spec.name}: sysupgrade -T rejected the image:\n{test[1].strip()}")

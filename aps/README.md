@@ -29,7 +29,7 @@ and the non-AP devices. Secrets stay out-of-tree (see
 `deploy.py` preflights every AP before flashing any: the image for the
 configured version exists and matches `sha256sums`, and the device's
 board name and hostname match the build. It then uploads, re-hashes on
-the device, lets `sysupgrade -T` validate the image, flashes, waits for
+the device, lets `sysupgrade -T -n` validate the image, flashes, waits for
 the AP to come back on the expected OpenWrt version with every enabled
 radio up (DFS radios take ~60 s), and prints the live channels. A
 rollout stops at the first AP that fails. Run it from a wired machine

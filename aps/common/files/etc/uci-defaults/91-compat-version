@@ -1,0 +1,15 @@
+# Record the board's config-format version (system.compat_version).
+#
+# config_generate only writes it when it creates /etc/config/system, and
+# ours ships in the image, so it was never set and sysupgrade read every
+# AP as 1.0. On boards that moved to DSA (the R3G: 1.1) that makes a
+# config-keeping upgrade fail with "Config cannot be migrated from
+# swconfig to DSA" although the config already is DSA. Boards with no
+# compat_version in board.json are left alone (1.0 is right for them).
+
+compat="$(jsonfilter -i /etc/board.json -e '@.system.compat_version')"
+[ -n "$compat" ] || exit 0
+uci set system.@system[0].compat_version="$compat"
+uci commit system
+
+exit 0
