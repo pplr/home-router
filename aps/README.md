@@ -68,7 +68,11 @@ indistinguishable from an AP labelled `syslog`.
   `PACKAGES=` shared by every AP; `-foo` removes).
 - **`[[aps.ssids]]`** — one VAP definition broadcast on every non-disabled radio of
   every AP. `key` names the generated UCI section, `name` is the visible SSID, and
-  `psk_secret` is a path under `aps/secrets/`.
+  `psk_secret` is a path under `aps/secrets/`. Optional `roaming = true` adds
+  802.11r fast transition plus 802.11k/v; the FT mobility domain and key-holder
+  keys are derived by OpenWrt from SSID + PSK, so they match across the fleet
+  without per-AP config. `usteer` (in `packages_add`) supplies the neighbour
+  reports and transition requests.
 - **`[aps.<label>]`** — per-AP identity **and** build spec: `hostname`, `ipv4`,
   optional `cert` (opt into the centrally-issued LuCI certificate), `target`,
   `profile`, `version`, `sha256`, optional `extra_packages`. Metrics are pull-based:

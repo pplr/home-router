@@ -194,7 +194,7 @@ def _vap_block(radio: Radio, ssid: Ssid, psk: str) -> str:
     # same SSID on multiple radios (wifinet_trusted_2g vs _5g) and
     # keeps the file readable.
     name = f"wifinet_{ssid.key}_{radio.band}"
-    return (
+    block = (
         f"config wifi-iface '{name}'\n"
         f"\toption device 'radio{radio.index}'\n"
         f"\toption mode 'ap'\n"
@@ -204,6 +204,21 @@ def _vap_block(radio: Radio, ssid: Ssid, psk: str) -> str:
         f"\toption ieee80211w '{ssid.ieee80211w}'\n"
         f"\toption key '{psk}'\n"
     )
+    if ssid.roaming:
+        # The FT key material is left to wifi-scripts' defaults, which are
+        # deterministic: mobility_domain = md5(ssid)[:4] and, for SAE, a
+        # wildcard r0kh/r1kh keyed on md5(mobility_domain/key). Same SSID
+        # + PSK on every AP ⇒ the whole fleet shares one domain with no
+        # per-AP list to keep in sync. Key holders talk over ft_iface,
+        # which defaults to this VAP's bridge — shared L2 across the fleet.
+        # FT over-the-air only: over-DS is flaky with many clients.
+        block += (
+            f"\toption ieee80211r '1'\n"
+            f"\toption ft_over_ds '0'\n"
+            f"\toption ieee80211k '1'\n"
+            f"\toption bss_transition '1'\n"
+        )
+    return block
 
 
 # ---- /etc/shadow -------------------------------------------------------

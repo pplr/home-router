@@ -171,7 +171,10 @@ def log_groups() -> list[dict]:
 
 def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> str:
     r = net.router
-    ssids = ", ".join(f"`{s.name}` ({s.network})" for s in fleet.common.ssids)
+    ssids = ", ".join(
+        f"`{s.name}` ({s.network}{', 802.11r/k/v + usteer' if s.roaming else ''})"
+        for s in fleet.common.ssids
+    )
     lines = [
         "# Home network",
         "",
@@ -196,7 +199,8 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         lines.append(f"- **{ap.hostname}** {ap.management_ip} — {ap.profile}, OpenWrt {ap.version}; {radios}")
     lines += [
         "",
-        f"SSIDs on every enabled radio: {ssids}. VAP `phy<radio>-ap<n>`: n is the SSID index in that order.",
+        f"SSIDs on every enabled radio: {ssids}. VAP `phy<radio>-ap<n>`: n is the SSID index in that order. "
+        "In hostapd logs `auth_alg=ft` is a fast (802.11r) roam, `open` a PMKSA-cache reconnect, `sae` a full handshake.",
         f"Uplink port to the router on each AP: `{fleet.common.uplink.trunk_port_alias}`.",
         "",
         "## Other hosts",

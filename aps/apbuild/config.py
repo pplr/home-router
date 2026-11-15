@@ -87,6 +87,10 @@ class Ssid:
     encryption: str
     ieee80211w: str
     psk_secret: str
+    # Fast roaming (802.11r FT) + 802.11k neighbour reports + 802.11v
+    # BSS transition. Off by default: legacy clients can fail to join an
+    # SSID that advertises FT.
+    roaming: bool = False
 
 
 @dataclass(frozen=True)
@@ -321,7 +325,7 @@ def _parse_ssids(raw: object) -> tuple[Ssid, ...]:
         section = f"[[aps.ssids]] (key {key!r})"
         _check_keys(
             body,
-            {"key", "name", "network", "encryption", "ieee80211w", "psk_secret"},
+            {"key", "name", "network", "encryption", "ieee80211w", "psk_secret", "roaming"},
             section,
         )
         enc = _req_str(body, "encryption", section)
@@ -333,6 +337,9 @@ def _parse_ssids(raw: object) -> tuple[Ssid, ...]:
         pmf = _req_str(body, "ieee80211w", section)
         if pmf not in _VALID_PMF:
             raise ConfigError(f"{section}.ieee80211w must be '0' | '1' | '2', got {pmf!r}")
+        roaming = body.get("roaming", False)
+        if not isinstance(roaming, bool):
+            raise ConfigError(f"{section}.roaming must be bool, got {type(roaming).__name__}")
         out.append(Ssid(
             key=key,
             name=_req_str(body, "name", section),
@@ -340,6 +347,7 @@ def _parse_ssids(raw: object) -> tuple[Ssid, ...]:
             encryption=enc,
             ieee80211w=pmf,
             psk_secret=_req_str(body, "psk_secret", section),
+            roaming=roaming,
         ))
     return tuple(out)
 

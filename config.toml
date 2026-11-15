@@ -144,11 +144,19 @@ iot_vlan = 30
 # The certificate it serves is a real Let's Encrypt one, issued centrally
 # by the router and pushed here — see the futro-ap-certs recipe and the
 # `cert` flag below.
+#
+# usteer fills the 802.11k neighbour reports and issues the 802.11v BSS
+# transition requests that `roaming = true` SSIDs advertise; without it
+# those capabilities are announced but empty. APs find each other over
+# br-lan. Stock config: SNR-triggered roaming and load kicks are off
+# (thresholds 0 / load_kick_enabled=false); only band steering is active,
+# nudging clients stronger than -60 dBm on 2.4 GHz over to 5 GHz.
 packages_add = [
     "wpad-mbedtls",
     "prometheus-node-exporter-lua",
     "prometheus-node-exporter-lua-wifi_stations",
     "luci-ssl",
+    "usteer",
 ]
 packages_remove = [
     "wpad-basic-mbedtls",
@@ -175,6 +183,7 @@ network = "lan"            # AP-side UCI interface → br-lan (untagged)
 encryption = "sae"         # WPA3-only; pre-SAE clients can't join
 ieee80211w = "2"           # PMF required (mandatory for SAE)
 psk_secret = "wifi/psk-trusted"
+roaming = true             # 802.11r FT + 802.11k/v across the fleet
 
 [[aps.ssids]]
 key = "iot"
@@ -183,6 +192,8 @@ network = "iot"            # AP-side UCI interface → br-iot (VLAN 30 trunk)
 encryption = "psk2"        # IoT devices are notoriously bad at WPA3
 ieee80211w = "0"           # PMF off — old kit chokes on it
 psk_secret = "wifi/psk-iot"
+# No `roaming`: IoT clients are mostly stationary, and some refuse to
+# associate with a BSS that advertises FT.
 
 # ---- access points ----------------------------------------------------
 #
