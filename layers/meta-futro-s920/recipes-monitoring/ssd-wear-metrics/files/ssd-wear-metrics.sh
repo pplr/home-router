@@ -43,7 +43,10 @@ JQ_PROGRAM='
 def esc: tostring | gsub("\\\\"; "\\\\") | gsub("\""; "\\\"") | gsub("\n"; "\\n");
 def word($n): (. / pow(65536; $n) | floor) % 65536;
 "device=\"\($dev)\"" as $d
-| (.ata_smart_attributes.table // []) as $attrs
+# The 3ME reports attribute 1 twice (the second slot, after 192, holds
+# 0x20000000000); two series with identical labels would make node_exporter
+# reject the file, so keep the first occurrence of each id.
+| (.ata_smart_attributes.table // [] | unique_by(.id)) as $attrs
 | "# HELP router_ssd_info SSD identity.",
   "# TYPE router_ssd_info gauge",
   "router_ssd_info{\($d),model=\"\(.model_name | esc)\",serial=\"\(.serial_number | esc)\",firmware=\"\(.firmware_version | esc)\"} 1",
