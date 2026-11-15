@@ -19,11 +19,22 @@ and the non-AP devices. Secrets stay out-of-tree (see
 ./aps/build.py r3g
 ./aps/build.py all
 
-# 3. Transfer + flash.
-scp aps/build/ax3600/out/*sysupgrade.bin root@10.0.0.2:/tmp/sysupgrade.bin
-ssh root@10.0.0.2 'sysupgrade -n /tmp/sysupgrade.bin'   # -n = wipe overlay
-# AP reboots; SSH back in once 10.0.0.X responds (~1–2 min).
+# 3. Flash (sysupgrade -n: the image carries the whole config).
+./aps/deploy.py all --dry-run   # checksums, board name, hostname — flashes nothing
+./aps/deploy.py ax3600          # one AP
+./aps/deploy.py all             # every AP, one at a time, config.toml order
+./aps/deploy.py all --build     # build each image, then flash it
 ```
+
+`deploy.py` preflights every AP before flashing any: the image for the
+configured version exists and matches `sha256sums`, and the device's
+board name and hostname match the build. It then uploads, re-hashes on
+the device, lets `sysupgrade -T` validate the image, flashes, waits for
+the AP to come back on the expected OpenWrt version with every enabled
+radio up (DFS radios take ~60 s), and prints the live channels. A
+rollout stops at the first AP that fails. Run it from a wired machine
+if you can; on Wi-Fi it still works, but the client roams away from
+each AP as it goes down.
 
 If a flash bricks an AP, recover via OpenWrt failsafe mode (hold reset
 on boot → 192.168.1.1) and re-flash a known-good image.
