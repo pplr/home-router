@@ -76,6 +76,12 @@ class Fleet:
             f"{ap.hostname}/phy{r.index}": BAND_NAMES.get(r.band or "", r.band or "?")
             for ap in fleet.aps.values() for r in ap.radios if not r.disabled
         }
+        # Planned channel per radio, keyed like the wifi_survey collector's
+        # labels (`radio` = UCI wifi-device name = radio<config index>).
+        self.channels = {
+            (ap.hostname, f"radio{r.index}"): r.channel
+            for ap in fleet.aps.values() for r in ap.radios if not r.disabled
+        }
         self.macs = {h.mac.lower(): h.name for h in net.hosts if h.mac}
         self.pools = {"br-lan": net.router.dhcp_lan.pool_size,
                       "br-iot": net.router.dhcp_iot.pool_size}
@@ -94,6 +100,19 @@ class Fleet:
         bands = ", ".join(f'"{k}", "{v}"' for k, v in self.bands.items())
         ssids = ", ".join(f'"{i}", "{n}"' for i, n in enumerate(self.ssids))
         return f'label_map(label_map({q}, "band", {bands}), "ssid", {ssids})'
+
+    def planned(self, q: str) -> str:
+        """Replace the value of a per-radio series with its planned channel."""
+        plan = " or ".join(
+            f'label_set(vector({ch}), "instance", "{ap}", "radio", "{radio}")'
+            for (ap, radio), ch in sorted(self.channels.items()))
+        return f"({q}) * 0 + on (instance, radio) group_left () ({plan})"
+
+    @staticmethod
+    def band(q: str) -> str:
+        """Spell out the wifi_survey collector's `band` label."""
+        names = ", ".join(f'"{k}", "{v}"' for k, v in BAND_NAMES.items())
+        return f'label_map({q}, "band", {names})'
 
 
 # --------------------------------------------------------------------------
@@ -564,10 +583,14 @@ def access_points(f: Fleet) -> dict:
     st = lambda m: f.wifi(f"sum by (instance, ifname, mac) ({m}{{{A}}})")  # noqa: E731
     pct = steps("green", 70, "orange", 90, "red")
     signal_thr = steps("red", -75, "orange", -67, "green")
+    survey = f"wifi_survey_active_milliseconds_total{{{A}}}"
+    busy = lambda w: (  # noqa: E731
+        f"100 * sum by (instance, radio, band, channel) (rate(wifi_survey_busy_milliseconds_total{{{A}}}[{w}]))"
+        f" / sum by (instance, radio, band, channel) (rate({survey}[{w}]))")
     return dashboard("home-aps", "Access Points", variables=[
         custom_var("ap", "AP", f.aps)], desc=(
         "OpenWrt access points (prometheus-node-exporter-lua): availability, "
-        "Wi-Fi clients and signal, uplink traffic and system health."), panels=[
+        "Wi-Fi clients and signal, radio channels and radar, uplink traffic and system health."), panels=[
         stat("Status", [prom(f"up{{{A}}}", "{{instance}}")], w=6, h=5, graph=False,
              color_mode="background", text_mode="value_and_name", mappings=UP_MAP,
              thresholds=steps("red", 1, "green")),
@@ -618,6 +641,43 @@ def access_points(f: Fleet) -> dict:
             f"sum by (instance, mac) (wifi_station_expected_throughput_kilobits_per_second{{{A}}}) * 1000",
             "{{mac}} @ {{instance}}")], unit="bps", legend="table", calcs=("min", "mean", "lastNotNull"),
            desc="Driver estimate of usable throughput to each client — drops with signal and retries."),
+
+        ("row", "Radio channels"),
+        table("Channels", [
+            prom(f.band(f"max by (instance, radio, band, channel) (label_value({survey}, \"channel\"))"),
+                 instant=True, table=True),
+            prom(f.band(f.planned(f"max by (instance, radio, band, channel) ({survey})")),
+                 instant=True, table=True),
+            prom(f.band(busy("15m")), instant=True, table=True),
+            prom(f.band(f"max by (instance, radio, band, channel) (wifi_survey_noise_dbm{{{A}}})"),
+                 instant=True, table=True)],
+            w=12, h=8, sort="AP", desc_sort=False,
+            desc="Each radio's in-use channel against the config.toml plan. A DFS radar hit moves a "
+                 "radio off the plan and hostapd never moves it back: `wifi reload` on the AP. "
+                 "Busy is the last 15 min; noise is not reported by the r3g's MT7615.",
+            transformations=merge_table({"instance": "AP", "band": "Band", "Value #A": "Channel",
+                                         "Value #B": "Planned", "Value #C": "Busy",
+                                         "Value #D": "Noise"},
+                                        drop=("Time", "job", "__name__", "radio", "channel")),
+            overrides=[ovr("name", "Busy", unit="percent", decimals=0, thresholds=pct,
+                           custom__cellOptions={"type": "color-text"}),
+                       ovr("name", "Noise", unit="dBm"),
+                       ovr("name", "Channel", decimals=0), ovr("name", "Planned", decimals=0)]),
+        ts("Channel busy", [prom(f.band(busy("$__rate_interval")), "{{instance}} {{band}} ch{{channel}}")],
+           unit="percent", min=0, max=100, thresholds=steps("green", 60, "red"), legend="table",
+           calcs=("mean", "max"), custom={"thresholdsStyle": {"mode": "dashed"}},
+           desc="Share of time the radio sensed the channel busy: own TX + RX + neighbours and "
+                "other APs on the same channel. superfan alerts above 60% for 30 min."),
+        ts("Channel per radio", [prom(
+            f.band(f"max by (instance, band) (label_value({survey}, \"channel\"))"),
+            "{{instance}} {{band}}")],
+           decimals=0, legend="list", custom={"lineInterpolation": "stepAfter"},
+           desc="A step here is a channel change — after a reflash, or a DFS radar hit (see the log panel)."),
+        logs_panel("DFS / radar events",
+                   'app_name:hostapd _msg:~"DFS-(RADAR-DETECTED|NEW-CHANNEL|CAC-START|CAC-COMPLETED|NOP-FINISHED)"'
+                   ' | fields _time, hostname, _msg',
+                   w=12, h=8,
+                   desc="CAC = the 60 s radar listen at radio start; RADAR-DETECTED forces a channel move."),
 
         ("row", "Traffic"),
         ts(f"Uplink ({f.trunk} port)", [prom(f"8 * {rate(RX, trunk)}", "{{instance}} ↓"),
