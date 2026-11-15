@@ -82,6 +82,27 @@ def metric_groups(fleet: FleetConfig, net: NetworkConfig) -> list[dict]:
         rule("DataFillsInTwoWeeks",
              f'predict_linear(node_filesystem_avail_bytes{{{fs("/data")}}}[1d], 14 * 86400) < 0',
              "router /data will be full within two weeks at the current growth rate", for_="1h"),
+        # The 8 GB Innodisk mSATA (MLC, no TRIM) behind ssd-wear-metrics.
+        # 2026-11: average erase count 752 of 3,000 rated after 3.8 years
+        # powered on; writes cut from ~4.4 GB/day by a 1 min VM/VL flush.
+        rule("SsdSmartFailed", f"router_ssd_smart_passed{{{R}}} == 0",
+             "router SSD fails its SMART overall-health self-assessment", severity="critical"),
+        rule("SsdMediaErrors",
+             f'router_ssd_smart_attribute_raw{{{R},id=~"5|176|197|235"}} > 0',
+             "router SSD attribute {{ $labels.id }} is {{ $value }} (reallocated / uncorrectable /"
+             " pending / grown bad blocks): flash is starting to fail"),
+        rule("SsdWearHigh",
+             f'router_ssd_erase_count{{{R},stat="average"}}'
+             f" / on (instance, device) router_ssd_rated_erase_cycles{{{R}}} > 0.8",
+             "router SSD has used {{ $value | humanizePercentage }} of its rated erase cycles"),
+        rule("SsdWearMetricsStale",
+             f'(time() - node_textfile_mtime_seconds{{{R},file=~".*/ssd-wear[.]prom"}} > 3 * 3600)'
+             f' or absent(node_textfile_mtime_seconds{{{R},file=~".*/ssd-wear[.]prom"}})',
+             "router SSD SMART export (ssd-wear-metrics.timer) has not run for 3 h", for_="30m"),
+        rule("SsdHeavyWrites",
+             f'increase(node_disk_written_bytes_total{{{R},device="sda"}}[1d]) > 2e9',
+             "router SSD took {{ $value | humanize1024 }}B in the last 24 h — a write-amplification"
+             " regression (VictoriaMetrics/VictoriaLogs flush interval?)", severity="info", for_="1h"),
         rule("MemoryLow", "node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1",
              "{{ $labels.instance }} has under 10% memory available", for_="15m"),
         rule("OomKill", "increase(node_vmstat_oom_kill[15m]) > 0",
@@ -253,6 +274,11 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         " `node_hwmon_temp_celsius`, `node_softnet_*`, `node_arp_entries{device=\"br-…\"}`.",
         "- `router_dhcp_lease_expiry_timestamp_seconds{bridge,address,mac}`: one series per lease,"
         " value = absolute expiry (active when `> time()`).",
+        "- Router SSD (8 GB Innodisk mSATA 3ME, MLC, no TRIM; hourly SMART export): `router_ssd_info`,"
+        " `router_ssd_smart_passed`, `router_ssd_power_on_hours`, `router_ssd_erase_count{stat=\"average\"|\"max\"}`"
+        " vs `router_ssd_rated_erase_cycles` (3000), `router_ssd_smart_attribute_raw{id,name}` (Innodisk ids:"
+        " 170 bad blocks, 173 erase count, 176 uncorrectable, 235 grown bad blocks). Write volume:"
+        " `node_disk_written_bytes_total{device=\"sda\"}`; ~145 MB/day of real data, more means flush overhead.",
         '- `job="aps"`, `instance=<AP hostname>`: prometheus-node-exporter-lua — `node_*` basics,'
         " `node_network_*{device=...}`, `wifi_stations{ifname}`, `wifi_station_signal_dbm{ifname,mac}`,"
         " `wifi_station_expected_throughput_kilobits_per_second`, `wifi_station_inactive_milliseconds`.",

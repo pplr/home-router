@@ -1,0 +1,16 @@
+[Unit]
+Description=Export SSD SMART wear data as node_exporter textfile metrics
+After=systemd-tmpfiles-setup.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/ssd-wear-metrics.sh
+
+# Hardening — reads SMART over SG_IO (root, raw disk access), writes one
+# file under /run. No PrivateDevices: it would hide /dev/sda.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run/node-exporter/textfile
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes

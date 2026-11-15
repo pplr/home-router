@@ -414,6 +414,29 @@ def router_overview(f: Fleet) -> dict:
                                        "written", interval="1d")],
            w=24, h=6, bars=True, unit="decbytes", timeFrom="30d", hideTimeOverride=False,
            desc="Daily volume written to the 8 GB Innodisk mSATA — the figure that matters for flash wear."),
+        stat("SSD wear", [prom(
+            f'100 * router_ssd_erase_count{{{R},stat="average"}}'
+            f" / on (instance, device) router_ssd_rated_erase_cycles{{{R}}}", "rated life used")],
+             w=6, h=6, unit="percent", decimals=1, thresholds=steps("green", 60, "orange", 80, "red"),
+             desc="Average flash block erase count against the 3,000 P/E cycles rated for this MLC "
+                  "drive (SMART attribute 173, exported hourly by ssd-wear-metrics)."),
+        stat("SSD health", [prom(f"router_ssd_smart_passed{{{R}}}", "SMART")], w=6, h=6, graph=False,
+             color_mode="background", mappings=vmap({0: ("FAILED", "red"), 1: ("PASSED", "green")}),
+             thresholds=steps("red", 1, "green")),
+        stat("SSD media errors", [prom(
+            f'sum(router_ssd_smart_attribute_raw{{{R},id=~"5|176|197|235"}})', "errors")],
+             w=6, h=6, graph=False, decimals=0, thresholds=steps("green", 1, "red"),
+             desc="Reallocated (5) + uncorrectable (176) + pending (197) + grown bad blocks (235). "
+                  "Anything above 0 means the flash has started to fail."),
+        stat("SSD power-on time", [prom(f"router_ssd_power_on_hours{{{R}}} * 3600", "powered on")],
+             w=6, h=6, graph=False, unit="dtdurations", decimals=1, thresholds=steps("blue")),
+        ts("SSD erase count", [prom(f"router_ssd_erase_count{{{R}}}", "{{stat}}"),
+                               prom(f"router_ssd_rated_erase_cycles{{{R}}}", "rated")],
+           w=24, h=7, decimals=0, legend="list",
+           overrides=[ovr("name", "rated", custom__lineStyle={"fill": "dash", "dash": [10, 10]},
+                          color={"mode": "fixed", "fixedColor": "red"})],
+           desc="Block erases: average (wear) and the most-erased block (wear-levelling spread). "
+                "It moves by a few cycles a month, so read the trend over months."),
 
         ("row", "Kernel & network stack"),
         ts("Conntrack entries", [prom(f"node_nf_conntrack_entries{{{R}}}", "entries"),

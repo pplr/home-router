@@ -366,6 +366,19 @@ expiry, so no timer is needed — dashboards filter `> time()`). Both units carr
 inotify watch set up before the mount would keep watching the hidden rootfs directory and never
 fire.
 
+**SSD wear** goes the same way: the `ssd-wear-metrics` recipe's hourly timer runs `smartctl --json`
+on `/dev/sda` and writes `router_ssd_*` into the textfile directory (health, power-on hours, every raw
+attribute, and the decoded `router_ssd_erase_count{stat="average"|"max"}` against
+`router_ssd_rated_erase_cycles`). The drive is an 8 GB Innodisk mSATA 3ME (MLC, 3,000 P/E, **no TRIM**);
+its model string doesn't match smartmontools' Innodisk drivedb entry, so `smartctl` labels the useful
+attributes `Unknown_*` — decode them by id (173 erase count: low 16-bit word = average, middle = max;
+235 grown bad blocks; 176 uncorrectable). Baseline 2026-11: average 752 / max 907 erases after 33,119
+power-on hours. Its writes are dominated by **flush overhead, not data**: VictoriaMetrics' default
+`-inmemoryDataFlushInterval=5s` turned ~145 MB/day of samples into ~4.4 GB/day at the block layer (tiny
+part files + fsyncs + ext4 journal commits), so both VM and VL units pin `1m`. Compare
+`vm_filestream_real_written_bytes_total` (what VM writes) with `node_disk_written_bytes_total{device="sda"}`
+(what the SSD takes) before blaming any single writer; superfan's `SsdHeavyWrites` fires above 2 GB/day.
+
 The AP scrape target IPs mirror the addresses in repo-root `config.toml` but are
 **inlined in `scrape.yml`** (that recipe doesn't parse `config.toml`) — keep them in sync when
 adding an AP, and give each target an `instance` label (e.g. `ap-ax3600`) so series are

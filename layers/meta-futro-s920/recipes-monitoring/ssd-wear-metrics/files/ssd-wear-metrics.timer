@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly SSD SMART wear export
+
+[Timer]
+# The output lives in /run, so render it soon after boot rather than
+# waiting up to an hour.
+OnBootSec=2min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target
