@@ -1,0 +1,21 @@
+# Bridge every wired LAN port of this board into br-lan.
+#
+# Port names are per board (lan1..lan3 on the AX3600/AX59U, lan1..lan2 on
+# the R3G) and only known at runtime, from the board.json that
+# config_generate writes just before uci-defaults run — so apbuild can't
+# render them into /etc/config/network. The trunk is already a member;
+# anything already listed is skipped, so the result is the same on every
+# first boot, including after `sysupgrade -n`.
+#
+# Untagged only: the IoT VLAN stays on the trunk (br-iot), so a device
+# plugged in here is on the trusted LAN.
+
+ports=" $(uci -q get network.br_lan.ports) "
+for p in $(jsonfilter -i /etc/board.json -e '@.network.lan.ports[*]'); do
+	case "$ports" in *" $p "*) continue ;; esac
+	uci add_list network.br_lan.ports="$p"
+	ports="$ports$p "
+done
+uci commit network
+
+exit 0
