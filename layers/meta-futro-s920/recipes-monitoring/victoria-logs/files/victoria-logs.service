@@ -8,12 +8,18 @@ Wants=network-online.target
 Type=simple
 User=victoria-logs
 Group=victoria-logs
+# Flush in-memory data to disk every minute instead of every 5 s. At this
+# ingest rate each flush is a handful of tiny part files plus fsyncs and an
+# ext4 journal commit: ~145 MB/day of data cost ~4.4 GB/day on the 8 GB MLC
+# SSD (no TRIM). Unflushed data stays queryable; an unclean power loss can
+# lose the last minute (a clean stop flushes).
 ExecStart=/usr/bin/victoria-logs \
     -storageDataPath=/var/lib/victoria-logs \
     -httpListenAddr=:9428 \
     -syslog.listenAddr.udp=:514 \
     -syslog.useLocalTimestamp.udp \
-    -retentionPeriod=12
+    -retentionPeriod=12 \
+    -inmemoryDataFlushInterval=1m
 Restart=on-failure
 RestartSec=5
 LimitNOFILE=1048576

@@ -8,11 +8,17 @@ Wants=network-online.target
 Type=simple
 User=victoria-metrics
 Group=victoria-metrics
+# Flush in-memory data to disk every minute instead of every 5 s. At this
+# ingest rate each flush is a handful of tiny part files plus fsyncs and an
+# ext4 journal commit: ~145 MB/day of data cost ~4.4 GB/day on the 8 GB MLC
+# SSD (no TRIM). Unflushed data stays queryable; an unclean power loss can
+# lose the last minute (a clean stop flushes).
 ExecStart=/usr/bin/victoria-metrics \
     -storageDataPath=/var/lib/victoria-metrics \
     -httpListenAddr=:8428 \
     -promscrape.config=/etc/victoria-metrics/scrape.yml \
-    -retentionPeriod=12
+    -retentionPeriod=12 \
+    -inmemoryDataFlushInterval=1m
 # SIGHUP reloads -promscrape.config without a restart.
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=on-failure
