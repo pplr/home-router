@@ -337,6 +337,11 @@ are prebuilt upstream Go binaries pinned by `sha256`, packaged under
   the root `config.toml` `[aps].packages_add`; the `-wifi_stations` collector adds
   per-associated-client signal; binds the AP's `br-lan` address via `listen_interface 'lan'`
   in the generated `/etc/config/prometheus-node-exporter-lua`, written by `apbuild.render`).
+  A repo-local collector, `aps/common/files/usr/lib/lua/prometheus-collectors/wifi_survey.lua`,
+  adds `wifi_survey_*{radio,band,channel}`: each radio's in-use-channel survey from
+  `iw survey dump` (busy/active time, noise). OpenWrt ships nothing for channel occupancy,
+  and the `channel` label is how superfan notices a radio a DFS radar hit has moved off
+  the `config.toml` channel plan (hostapd never moves back by itself).
 
 **DHCP leases** reach VictoriaMetrics through node_exporter's textfile collector
 (`--collector.textfile.directory=/run/node-exporter/textfile`, directory from a tmpfiles.d entry in

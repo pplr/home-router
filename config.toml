@@ -214,6 +214,20 @@ psk_secret = "wifi/psk-iot"
 # radio1, radio2 in the generated /etc/config/wireless. `disabled = true`
 # emits the wifi-device entry with `option disabled '1'` (so OpenWrt
 # doesn't auto-configure it at first boot) but attaches no VAPs.
+#
+# Channel plan (France, regdb country FR). One AP per floor:
+#   1st floor (home office)  ap-ax3600  2.4 GHz ch 11  5 GHz ch 36
+#   ground floor             ap-ax59u   2.4 GHz ch 6   5 GHz ch 100
+#   basement                 ap-r3g     2.4 GHz ch 1   5 GHz ch 52
+# - 2.4 GHz: the three non-overlapping 20 MHz channels, the middle floor
+#   on 6. No 40 MHz: hostapd's coexistence scan already forced it to 20.
+# - 5 GHz: one 80 MHz block each. Never 149-165 — in FR that is the
+#   short-range-device band capped at 25 mW (radios report 13 dBm there).
+#   36-48 is the only full-power block without DFS, so it goes to the
+#   office. 52 (100 mW) and 100 (500 mW) need DFS: a 60 s CAC at every
+#   radio start, and a radar hit moves the radio away until it is
+#   reloaded. Avoid 116-128 (10-minute weather-radar CAC). superfan alerts
+#   on radar hits and on a radio found off this plan.
 
 [aps.ax3600]
 hostname = "ap-ax3600"
@@ -239,8 +253,8 @@ channel = 36
 [[aps.ax3600.radios]]
 path = "platform/soc/c000000.wifi+1"
 band = "2g"
-htmode = "HE40"
-channel = 5
+htmode = "HE20"
+channel = 11
 
 [aps.r3g]
 hostname = "ap-r3g"
@@ -262,7 +276,7 @@ channel = 1
 path = "1e140000.pcie/pci0000:00/0000:00:01.0/0000:02:00.0"
 band = "5g"
 htmode = "VHT80"
-channel = 161
+channel = 52
 
 [aps.ax59u]
 hostname = "ap-ax59u"
@@ -276,16 +290,16 @@ extra_packages = []
 
 # ASUS RT-AX59U — MediaTek MT7986A (Filogic 830). Single internal MT7976
 # DBDC radio exposes two bands: band0 (2.4 GHz) at the SoC wifi node and
-# band1 (5 GHz) at the same node +1. RF settings mirror r3g.
+# band1 (5 GHz) at the same node +1.
 
 [[aps.ax59u.radios]]
 path = "platform/18000000.wifi"
 band = "2g"
 htmode = "HT20"
-channel = 1
+channel = 6
 
 [[aps.ax59u.radios]]
 path = "platform/18000000.wifi+1"
 band = "5g"
 htmode = "VHT80"
-channel = 161
+channel = 100

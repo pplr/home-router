@@ -127,6 +127,27 @@ def metric_groups(fleet: FleetConfig, net: NetworkConfig) -> list[dict]:
             f'device=~"phy[0-9]+-ap[0-9]+"}}) < {want}',
             f"{ap.hostname} exposes {{{{ $value }}}} of {want} Wi-Fi VAPs ({bands} × {n_ssids} SSIDs)",
             for_="10m", instance=ap.hostname))
+        # A DFS radar hit moves the radio to another channel, and hostapd
+        # never moves back by itself, so a radio that stays off the plan
+        # in config.toml needs a `wifi reload` (or a channel-plan change
+        # if radar keeps recurring). The wifi_survey collector labels the
+        # radio by its UCI name, radio<index in config.toml>.
+        for r in ap.radios:
+            if r.disabled:
+                continue
+            aps.append(rule(
+                "ApOffPlannedChannel",
+                f'max by (instance, radio, channel) (wifi_survey_active_milliseconds_total'
+                f'{{job="aps",instance="{ap.hostname}",radio="radio{r.index}",channel!="{r.channel}"}})',
+                f"{ap.hostname} {BAND_NAMES.get(r.band or '', r.band)} is on channel"
+                f" {{{{ $labels.channel }}}} instead of the planned {r.channel}",
+                for_="1h", instance=ap.hostname))
+    aps.append(rule(
+        "ApChannelBusy",
+        '100 * sum by (instance, radio, channel) (rate(wifi_survey_busy_milliseconds_total{job="aps"}[15m]))'
+        ' / sum by (instance, radio, channel) (rate(wifi_survey_active_milliseconds_total{job="aps"}[15m])) > 60',
+        "{{ $labels.instance }} channel {{ $labels.channel }} has been {{ $value | printf \"%.0f\" }}% busy for 30m",
+        severity="info", for_="30m"))
 
     return [{"name": "router", "interval": "1m", "rules": router},
             {"name": "aps", "interval": "1m", "rules": aps}]
@@ -162,6 +183,12 @@ def log_groups() -> list[dict]:
              ' _msg:~"(?i)(oom-killer|segfault|hung task|i/o error|ext4-fs error|call trace|watchdog)"'
              f" | {hs} | stats by (host) count() as lines",
              "{{ $labels.host }} kernel reported {{ $value }} worrying lines"),
+        # Covers radar during CAC too: hostapd logs DFS-RADAR-DETECTED
+        # before picking a new channel either way.
+        rule("ApRadarDetected",
+             'app_name:hostapd "DFS-RADAR-DETECTED"'
+             " | extract 'freq=<freq> ' | stats by (hostname, freq) count() as hits",
+             "{{ $labels.hostname }} detected radar on {{ $labels.freq }} MHz and left the channel"),
     ]}]
 
 
@@ -201,6 +228,11 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         "",
         f"SSIDs on every enabled radio: {ssids}. VAP `phy<radio>-ap<n>`: n is the SSID index in that order. "
         "In hostapd logs `auth_alg=ft` is a fast (802.11r) roam, `open` a PMKSA-cache reconnect, `sae` a full handshake.",
+        "Placement: ap-ax3600 1st floor (home office), ap-ax59u ground floor, ap-r3g basement."
+        " The house is in Verson, near Caen-Carpiquet airport. 5 GHz channels 52-144 are DFS: hostapd logs"
+        " `DFS-CAC-START`/`DFS-CAC-COMPLETED` (60 s listen at radio start) and `DFS-RADAR-DETECTED` /"
+        " `DFS-NEW-CHANNEL` when radar forces a move; it does not return to the planned channel by itself."
+        " Channels 149-165 are capped at 25 mW in France, which is why they are not used.",
         f"Uplink port to the router on each AP: `{fleet.common.uplink.trunk_port_alias}`.",
         "",
         "## Other hosts",
@@ -224,6 +256,10 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         '- `job="aps"`, `instance=<AP hostname>`: prometheus-node-exporter-lua — `node_*` basics,'
         " `node_network_*{device=...}`, `wifi_stations{ifname}`, `wifi_station_signal_dbm{ifname,mac}`,"
         " `wifi_station_expected_throughput_kilobits_per_second`, `wifi_station_inactive_milliseconds`.",
+        "- `wifi_survey_{active,busy,receive,transmit}_milliseconds_total{radio,band,channel,frequency}`"
+        " and `wifi_survey_noise_dbm`: the in-use channel's survey per radio (`radio` = `radio<config index>`)."
+        " Busy % = rate(busy) / rate(active); counters restart on a channel change. The `channel` label"
+        " shows where a radio really is — compare it with the planned channel above.",
         "",
         "**Logs** (VictoriaLogs, LogsQL):",
         "",
