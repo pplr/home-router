@@ -248,7 +248,9 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
     lines += [
         "",
         f"SSIDs on every enabled radio: {ssids}. VAP `phy<radio>-ap<n>`: n is the SSID index in that order. "
-        "In hostapd logs `auth_alg=ft` is a fast (802.11r) roam, `open` a PMKSA-cache reconnect, `sae` a full handshake.",
+        "In hostapd logs `auth_alg=ft` is a fast (802.11r) roam, `open` a PMKSA-cache reconnect, `sae` a full handshake."
+        " `nl80211: kernel reports: key addition failed` a few ms before an `auth_alg=ft` connect is expected:"
+        " ~90% of FT roams log it (none before 802.11r went live on 2026-11-15) and the STA connects anyway.",
         "Placement: ap-ax3600 1st floor (home office), ap-ax59u ground floor, ap-r3g basement."
         " The house is in Verson, near Caen-Carpiquet airport. 5 GHz channels 52-144 are DFS: hostapd logs"
         " `DFS-CAC-START`/`DFS-CAC-COMPLETED` (60 s listen at radio start) and `DFS-RADAR-DETECTED` /"
@@ -278,7 +280,10 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         " `router_ssd_smart_passed`, `router_ssd_power_on_hours`, `router_ssd_erase_count{stat=\"average\"|\"max\"}`"
         " vs `router_ssd_rated_erase_cycles` (3000), `router_ssd_smart_attribute_raw{id,name}` (Innodisk ids:"
         " 170 bad blocks, 173 erase count, 176 uncorrectable, 235 grown bad blocks). Write volume:"
-        " `node_disk_written_bytes_total{device=\"sda\"}`; ~145 MB/day of real data, more means flush overhead.",
+        " `node_disk_written_bytes_total{device=\"sda\"}`: ~1 GB/day since the 1 min VM/VL flush went in on"
+        " 2026-11-15 (~4.2 GB/day before). That is ext4 journal commits and fsyncs (~0.4 flushes/s), not data:"
+        " VM itself writes ~65 MB/day and VL ~1 MB/day. Wear runs at ~1.3 erase cycles/day"
+        " (`router_ssd_erase_count` average 754 → 766 over 16–25 Nov 2026).",
         '- `job="aps"`, `instance=<AP hostname>`: prometheus-node-exporter-lua — `node_*` basics,'
         " `node_network_*{device=...}`, `wifi_stations{ifname}`, `wifi_station_signal_dbm{ifname,mac}`,"
         " `wifi_station_expected_throughput_kilobits_per_second`, `wifi_station_inactive_milliseconds`.",
