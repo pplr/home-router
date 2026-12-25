@@ -100,7 +100,7 @@ Strict schema: unknown keys raise `ConfigError` (e.g. `[aps.ax3600]: unknown key
 
 ## Pinned versions
 
-All APs pin **OpenWrt 25.12.6**. Sha256 is verified against the value in `aps.<ap>.sha256`. To bump: edit `version` and `sha256` (from `https://downloads.openwrt.org/releases/<version>/targets/<target>/sha256sums`) in `config.toml`, then `./aps/build.py <ap>`.
+All APs pin **OpenWrt 25.12.7**. Sha256 is verified against the value in `aps.<ap>.sha256`. To bump: edit `version` and `sha256` (from `https://downloads.openwrt.org/releases/<version>/targets/<target>/sha256sums`) in `config.toml`, then `./aps/build.py <ap>`.
 
 In 25.12, OpenWrt renamed the IPQ807x target from `ipq807x/generic` to
 `qualcommax/ipq807x` (the chip family is now grouped under
