@@ -246,6 +246,7 @@ def _parse_acme(d: dict) -> AcmeConfig:
 # instead of being silently ignored by this parser.
 _AP_BUILD_KEYS = frozenset({
     "target", "profile", "version", "sha256", "extra_packages", "radios",
+    "lan_ports",
 })
 
 # Scalar/array keys directly under [aps] — fleet-wide settings rather

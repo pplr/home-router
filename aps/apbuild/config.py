@@ -149,6 +149,10 @@ class APSpec:
     # the certificate back (see the futro-ap-certs recipe).
     cert_fqdn: str | None = None
     cert_label: str | None = None
+    # Network the board's wired LAN ports (everything but the trunk)
+    # carry: "lan" (trusted, untagged br-lan) or "iot" (untagged VLAN 30
+    # access ports; the AP then renders one VLAN-filtering br-lan).
+    lan_ports: str = "lan"
 
     # ---- Derived URL / filesystem paths --------------------------------
 
@@ -245,6 +249,8 @@ _TARGET_RE = re.compile(r"^[a-z0-9]+/[a-z0-9]+$")
 
 # Bands and channel widths accepted by OpenWrt 24.10+ / mac80211.
 _VALID_BANDS = frozenset({"2g", "5g", "6g"})
+# Which network the board's spare wired ports carry (see uci-defaults/90-lan-ports).
+_VALID_LAN_PORTS = frozenset({"lan", "iot"})
 _VALID_HTMODES = frozenset({
     "HT20", "HT40",
     "VHT20", "VHT40", "VHT80", "VHT160",
@@ -366,7 +372,7 @@ def _parse_ap(name: str, d: dict, ap: "object", net: NetworkConfig) -> APSpec:
     _check_keys(d, {
         "hostname", "ipv4", "cert", "aliases",
         "target", "version", "profile", "sha256",
-        "extra_packages", "radios",
+        "extra_packages", "radios", "lan_ports",
     }, section)
 
     target = _req_str(d, "target", section)
@@ -397,6 +403,12 @@ def _parse_ap(name: str, d: dict, ap: "object", net: NetworkConfig) -> APSpec:
     cert_fqdn = ap.cert_fqdn(net.acme) if ap.cert else None
     cert_label = ap.label if ap.cert else None
 
+    lan_ports = d.get("lan_ports", "lan")
+    if lan_ports not in _VALID_LAN_PORTS:
+        raise ConfigError(
+            f"{section}.lan_ports invalid: {lan_ports!r} (allowed: {sorted(_VALID_LAN_PORTS)})"
+        )
+
     return APSpec(
         name=name,
         hostname=ap.hostname,
@@ -409,6 +421,7 @@ def _parse_ap(name: str, d: dict, ap: "object", net: NetworkConfig) -> APSpec:
         radios=radios,
         cert_fqdn=cert_fqdn,
         cert_label=cert_label,
+        lan_ports=lan_ports,
     )
 
 

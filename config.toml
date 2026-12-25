@@ -287,6 +287,11 @@ profile  = "asus_rt-ax59u"
 version  = "25.12.7"
 sha256   = "b858d8c0d7d9dce0dd36c462de5c8663729348df3b1e9fb64fe76ce4bda7d632"
 extra_packages = []
+# Its wired LAN ports (lan1-lan3) are IoT sockets: wired IoT kit plugs in
+# here, untagged, onto VLAN 30 (this AP renders one VLAN-filtering br-lan
+# instead of br-lan + br-iot). Not a management path — reach the AP via
+# the trunk or the trusted SSID.
+lan_ports = "iot"
 
 # ASUS RT-AX59U — MediaTek MT7986A (Filogic 830). Single internal MT7976
 # DBDC radio exposes two bands: band0 (2.4 GHz) at the SoC wifi node and

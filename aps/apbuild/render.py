@@ -87,11 +87,25 @@ def _generate_and_write_network(spec: APSpec, common: CommonConfig) -> None:
     out_path.write_text(_generate_network(spec, common), encoding="utf-8")
     os.chmod(out_path, 0o644)
 
+    # Tells /etc/uci-defaults/90-lan-ports where the board's wired LAN
+    # ports go: always into br-lan, plus — for lan_ports = "iot" — as
+    # untagged members of the IoT bridge-vlan section.
+    marker = spec.staged_files_dir / "etc" / "config" / "apbuild"
+    body = "config ports 'lan_ports'\n"
+    if spec.lan_ports == "iot":
+        body += f"\toption bridge_vlan '{_IOT_BRIDGE_VLAN}'\n"
+    marker.write_text(body, encoding="utf-8")
+    os.chmod(marker, 0o644)
+
+
+# UCI section name of the IoT `bridge-vlan` (lan_ports = "iot" only).
+_IOT_BRIDGE_VLAN = "vlan_iot"
+# VID carrying untagged trunk traffic inside the VLAN-filtering bridge.
+_LAN_VID = 1
+
 
 def _generate_network(spec: APSpec, common: CommonConfig) -> str:
-    port = common.uplink.trunk_port_alias
-    vlan = common.uplink.iot_vlan
-    return (
+    head = (
         f"config interface 'loopback'\n"
         f"\toption device 'lo'\n"
         f"\toption proto 'static'\n"
@@ -101,6 +115,38 @@ def _generate_network(spec: APSpec, common: CommonConfig) -> str:
         f"config globals 'globals'\n"
         f"\toption ula_prefix 'auto'\n"
         f"\n"
+    )
+    if spec.lan_ports == "iot":
+        return head + _network_vlan_filtering(spec, common)
+    return head + _network_two_bridges(spec, common)
+
+
+def _lan_interface(spec: APSpec, common: CommonConfig, device: str) -> str:
+    return (
+        f"config interface 'lan'\n"
+        f"\toption device '{device}'\n"
+        f"\toption proto 'static'\n"
+        f"\toption ipaddr '{spec.management_ip}'\n"
+        f"\toption netmask '255.255.255.0'\n"
+        f"\toption gateway '{common.router.ipv4}'\n"
+        f"\tlist dns '{common.router.ipv4}'\n"
+        f"\t# IPv6 stays at stock-default SLAAC: the AP picks up a GUA from the\n"
+        f"\t# router's RA on br-lan ({common.router.lan_v6_prefix}) without any\n"
+        f"\t# extra config here.\n"
+    )
+
+
+def _network_two_bridges(spec: APSpec, common: CommonConfig) -> str:
+    """Default layout: br-lan (untagged trunk) + br-iot (trunk VLAN upper).
+
+    Only valid while every wired port besides the trunk is in br-lan: a
+    DSA port in br-iot next to the `<trunk>.<vlan>` upper breaks on
+    MT753x switches (see `_network_vlan_filtering`).
+    """
+
+    port = common.uplink.trunk_port_alias
+    vlan = common.uplink.iot_vlan
+    return (
         f"# Trusted management bridge: untagged frames on the {port} port land here,\n"
         f"# joined by every wifi-iface with `option network 'lan'`. Static IP so the\n"
         f"# router-side DHCP server has nothing to lease for the AP itself.\n"
@@ -116,26 +162,65 @@ def _generate_network(spec: APSpec, common: CommonConfig) -> str:
         f"\toption forward_delay '2'\n"
         f"\tlist ports '{port}'\n"
         f"\n"
-        f"config interface 'lan'\n"
-        f"\toption device 'br-lan'\n"
-        f"\toption proto 'static'\n"
-        f"\toption ipaddr '{spec.management_ip}'\n"
-        f"\toption netmask '255.255.255.0'\n"
-        f"\toption gateway '{common.router.ipv4}'\n"
-        f"\tlist dns '{common.router.ipv4}'\n"
-        f"\t# IPv6 stays at stock-default SLAAC: the AP picks up a GUA from the\n"
-        f"\t# router's RA on br-lan ({common.router.lan_v6_prefix}) without any\n"
-        f"\t# extra config here.\n"
+        f"{_lan_interface(spec, common, 'br-lan')}"
         f"\n"
         f"# IoT bridge: tag {vlan} on the {port} trunk, bridged with the IoT VAPs.\n"
         f"# L2 only — the router holds the L3/RA/DHCP for the IoT subnet.\n"
-        f"config device\n"
+        f"config device 'br_iot'\n"
         f"\toption name 'br-iot'\n"
         f"\toption type 'bridge'\n"
         f"\tlist ports '{port}.{vlan}'\n"
         f"\n"
         f"config interface 'iot'\n"
         f"\toption device 'br-iot'\n"
+        f"\toption proto 'none'\n"
+    )
+
+
+def _network_vlan_filtering(spec: APSpec, common: CommonConfig) -> str:
+    """lan_ports = "iot": one VLAN-filtering br-lan carrying both networks.
+
+    The two-bridge layout can't host wired IoT ports: with lan1 in br-iot
+    and the trunk's `wan.30` upper beside it, an MT753x switch learns IoT
+    clients on lan1 in hardware, then drops unicast arriving tagged on
+    the trunk because wan and lan1 sit in different hardware bridges —
+    so a wired client sees broadcasts but never its DHCP OFFER. In a
+    single VLAN-aware bridge the switch forwards trunk VID 30 <-> the
+    access ports itself.
+    """
+
+    port = common.uplink.trunk_port_alias
+    vlan = common.uplink.iot_vlan
+    return (
+        f"# One VLAN-filtering bridge for both networks (lan_ports = \"iot\").\n"
+        f"# The {port} trunk carries VLAN {_LAN_VID} untagged (trusted LAN) and VLAN\n"
+        f"# {vlan} tagged (IoT). The board's other wired ports are appended at\n"
+        f"# first boot by /etc/uci-defaults/90-lan-ports, as untagged members of\n"
+        f"# VLAN {vlan} only: each is an IoT socket, never a management path.\n"
+        f"# Wi-Fi VAPs join through their interface's br-lan.<vid> device.\n"
+        f"# STP + forward_delay 2 as on every AP (see the default layout).\n"
+        f"config device 'br_lan'\n"
+        f"\toption name 'br-lan'\n"
+        f"\toption type 'bridge'\n"
+        f"\toption stp '1'\n"
+        f"\toption forward_delay '2'\n"
+        f"\tlist ports '{port}'\n"
+        f"\n"
+        f"config bridge-vlan 'vlan_lan'\n"
+        f"\toption device 'br-lan'\n"
+        f"\toption vlan '{_LAN_VID}'\n"
+        f"\tlist ports '{port}:u*'\n"
+        f"\n"
+        f"config bridge-vlan '{_IOT_BRIDGE_VLAN}'\n"
+        f"\toption device 'br-lan'\n"
+        f"\toption vlan '{vlan}'\n"
+        f"\tlist ports '{port}:t'\n"
+        f"\n"
+        f"{_lan_interface(spec, common, f'br-lan.{_LAN_VID}')}"
+        f"\n"
+        f"# IoT: L2 only — the router holds the L3/RA/DHCP for the IoT subnet.\n"
+        f"config interface 'iot'\n"
+        f"\toption device 'br-lan.{vlan}'\n"
         f"\toption proto 'none'\n"
     )
 

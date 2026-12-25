@@ -321,17 +321,40 @@ Stateful inet-family firewall shipped by the `futro-firewall` recipe (`recipes-e
 
 **MiniDLNA can't be reached by unicast at all, so cross-VLAN DLNA needs a relay, not an nftables redirect:** the obvious trick for getting an SSDP `M-SEARCH` out of an isolated VLAN and into a server on another one is to DNAT the multicast destination onto the server's unicast address. It cannot work with MiniDLNA on Linux: `OpenAndConfSSDPReceiveSocket()` (`minissdp.c`) binds the receive socket to `239.255.255.250:1900` *itself* — not `INADDR_ANY` — under `#ifdef __linux__` ("we just want to receive datagrams sent to this multicast address"), so a unicast packet to `<nas>:1900` is never delivered to the process. Diagnostic tell: a **multicast** `M-SEARCH` gets a `200 OK` with a `LOCATION:` header while a **unicast** one to the same host and port gets nothing at all — even when sent from the server's own subnet, which rules out any firewall in between. There is a second, independent guard behind it: `ProcessSSDPRequest()` walks the configured `lan_addr[]` and drops any `M-SEARCH` whose source falls outside those subnets (`Ignoring SSDP M-SEARCH on other interface`), so even a relay that preserved the multicast destination would be ignored if it also preserved the IoT source. Together they mean a working cross-VLAN discovery path must **keep the multicast destination and rewrite the source into the server's own subnet** — a combination nftables cannot express, since a packet that keeps a multicast destination cannot be routed across subnets without multicast routing. `multicast-relay --ssdpUnicastAddr 10.0.0.1` is built for exactly this: the relayed search leaves on `br-lan` as `10.0.0.1:1901 → 239.255.255.250:1900`, and the unicast reply arriving back at `:1901` is returned to the original searcher. Note this only arises when the *renderer* does its own discovery; when the controller app is the UPnP control point, no multicast crosses the boundary and the tcp/8200 media rule is the whole fix.
 
-**Every wired port on an AP is trusted LAN, with STP on `br-lan`:** the generated
+**Every wired port on an AP is trusted LAN (unless `lan_ports = "iot"`), with STP on `br-lan`:** the generated
 `/etc/config/network` lists only the trunk in `br-lan`; `aps/common/files/etc/uci-defaults/90-lan-ports`
 appends the board's other LAN ports (from `board.json`, which only exists at runtime — so
 `apbuild` can't render them) on the first boot after every flash. They carry **untagged
 `br-lan` only** — VLAN 30 stays on the trunk — so a wired IoT device on an AP port lands on
-the trusted LAN; untrusted kit must use the IoT SSID. Because every spare port can now be
+the trusted LAN; untrusted kit must use the IoT SSID. The exception is an AP whose
+`[aps.<label>]` sets `lan_ports = "iot"` (the AX59U); see the next pitfall for its
+different layout. Because every spare port can now be
 cabled back into the LAN, `br-lan` runs STP (`stp '1'`), with `forward_delay '2'`: netifd's
 default 8 s would hold each new port — and each Wi-Fi VAP at boot — ~16 s before
 forwarding. The router's `br-lan` has STP off, and a Linux bridge with STP off *floods*
 BPDUs (`br_handle_frame()`), so the APs see each other's BPDUs through the router and elect
 one root among themselves; with no loop, every port forwards.
+
+**Wired IoT ports on an AP need a VLAN-filtering bridge, not a port in `br-iot`:** the
+default AP layout (`br-lan` = trunk untagged; `br-iot` = the trunk's `wan.30` VLAN upper)
+breaks as soon as a DSA switch port joins `br-iot` next to `wan.30`. On the AX59U's MT753x
+switch the chip learns the wired client's MAC on `lan1` in hardware; a *unicast* frame for it
+arriving tagged on `wan` hits that entry and is forwarded in hardware toward `lan1` — but `wan`
+and `lan1` are in different hardware bridges, so the chip drops it and the CPU (where `wan.30`
+lives) never sees it. Broadcasts still flow, so the symptom is a client whose DHCP Discovers
+reach the router and get an Offer (visible with `tcpdump -ni br-iot` on the router) that never
+arrives at the AP's `wan`. It looks intermittent: a frame gets through whenever the hardware
+entry has aged out (STP topology changes cut ageing to `forward_delay`). Disabling learning on
+the port (`brport/learning=0`) confirms the diagnosis but floods all unicast to the IoT VAPs.
+The fix, generated for `lan_ports = "iot"` by `render._network_vlan_filtering()`: a single
+VLAN-filtering `br-lan` with `bridge-vlan` sections — VID 1 = `wan:u*` (interface `lan` on
+`br-lan.1`), VID 30 = `wan:t` (interface `iot` on `br-lan.30`) — and `90-lan-ports`, told by
+the generated `/etc/config/apbuild` (`lan_ports.bridge_vlan = vlan_iot`), adds each board port
+to `br-lan` *and* as `<port>:u*` to `vlan_iot` only. netifd places the VAPs into their VID via
+the interface's `br-lan.<vid>` device. The switch then forwards trunk VID 30 ↔ access ports
+natively. Those ports are untagged IoT sockets, so that AP is **not** reachable for management
+over them — only via the trunk or the trusted SSID. The other APs keep the two-bridge layout,
+which is fine while all their spare ports are in `br-lan`.
 
 ## Monitoring
 

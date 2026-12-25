@@ -7,13 +7,21 @@
 # anything already listed is skipped, so the result is the same on every
 # first boot, including after `sysupgrade -n`.
 #
-# Untagged only: the IoT VLAN stays on the trunk (br-iot), so a device
-# plugged in here is on the trusted LAN.
+# Which network the ports carry comes from the AP's `lan_ports` key in
+# config.toml, rendered by apbuild into /etc/config/apbuild:
+#   "lan" (no bridge_vlan) — plain br-lan: untagged trusted LAN. The IoT
+#       VLAN stays on the trunk (br-iot).
+#   "iot" (bridge_vlan = vlan_iot) — br-lan is VLAN-filtering; each port
+#       is also added to that bridge-vlan as `<port>:u*`, i.e. an untagged
+#       IoT access port, and is in no other VLAN.
+
+vlan="$(uci -q get apbuild.lan_ports.bridge_vlan)"
 
 ports=" $(uci -q get network.br_lan.ports) "
 for p in $(jsonfilter -i /etc/board.json -e '@.network.lan.ports[*]'); do
 	case "$ports" in *" $p "*) continue ;; esac
 	uci add_list network.br_lan.ports="$p"
+	[ -n "$vlan" ] && uci add_list network."$vlan".ports="$p:u*"
 	ports="$ports$p "
 done
 uci commit network
