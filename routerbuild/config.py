@@ -80,6 +80,11 @@ class Host:
     DNS entries (no DHCP reservation). Use that for devices that own
     their own static-IP config.
 
+    ``fqdns`` are extra fully-qualified names served as-is from the
+    generated ``/etc/hosts`` (e.g. ``grafana.verson.lplr.eu``). Unlike
+    ``aliases`` they contain dots; like the APs' certificate names they
+    are local-only and never reach public DNS.
+
     Access points are *not* hosts — they live in ``[aps.<label>]`` and
     are modelled by :class:`AP`.
     """
@@ -89,6 +94,7 @@ class Host:
     vlan: str  # "lan" | "iot"
     mac: str | None = None
     aliases: tuple[str, ...] = ()
+    fqdns: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -153,7 +159,7 @@ class NetworkConfig:
 
         aps = _parse_aps(data.get("aps", {}), router, acme)
 
-        _check_uniqueness(hosts, aps)
+        _check_uniqueness(hosts, aps, acme)
         return cls(router=router, hosts=hosts, aps=aps, acme=acme)
 
     def hosts_by_vlan(self, vlan: str) -> tuple[Host, ...]:
@@ -388,7 +394,7 @@ def _parse_host(index: int, d: object, router: RouterConfig) -> Host:
     section = f"[[hosts]] (index {index})"
     if not isinstance(d, dict):
         raise ConfigError(f"{section} must be a table")
-    _check_keys(d, {"name", "ipv4", "vlan", "mac", "aliases"}, section)
+    _check_keys(d, {"name", "ipv4", "vlan", "mac", "aliases", "fqdns"}, section)
 
     name = _req_str(d, "name", section)
     if not _NAME_RE.match(name):
@@ -437,10 +443,25 @@ def _parse_host(index: int, d: object, router: RouterConfig) -> Host:
                 )
         aliases = tuple(raw)
 
-    return Host(name=name, ipv4=ipv4, vlan=vlan, mac=mac, aliases=aliases)
+    fqdns: tuple[str, ...] = ()
+    if "fqdns" in d:
+        raw = _req_str_list(d, "fqdns", section, allow_empty=True)
+        for f in raw:
+            if not _DOMAIN_RE.match(f):
+                raise ConfigError(
+                    f"{section}.fqdns: {f!r} must be a lowercase multi-label DNS"
+                    " name without trailing dot (/etc/hosts has no wildcards)"
+                )
+        fqdns = tuple(raw)
+
+    return Host(
+        name=name, ipv4=ipv4, vlan=vlan, mac=mac, aliases=aliases, fqdns=fqdns
+    )
 
 
-def _check_uniqueness(hosts: tuple[Host, ...], aps: tuple[AP, ...]) -> None:
+def _check_uniqueness(
+    hosts: tuple[Host, ...], aps: tuple[AP, ...], acme: AcmeConfig | None
+) -> None:
     """Enforce one namespace across ``[[hosts]]`` *and* ``[aps.*]``.
 
     Both end up in the same ``/etc/hosts`` and the same DNS zone, so a
@@ -457,9 +478,22 @@ def _check_uniqueness(hosts: tuple[Host, ...], aps: tuple[AP, ...]) -> None:
     # share a bare name — that collision is precisely what we're
     # detecting, so an unqualified owner would make the error unreadable.
     entries: list[tuple[str, tuple[str, ...], ipaddress.IPv4Address, str | None]] = [
-        *((f"host {h.name!r}", (h.name, *h.aliases), h.ipv4, h.mac) for h in hosts),
         *(
-            (f"AP {a.label!r}", (a.hostname, a.label, *a.aliases), a.ipv4, None)
+            (f"host {h.name!r}", (h.name, *h.aliases, *h.fqdns), h.ipv4, h.mac)
+            for h in hosts
+        ),
+        *(
+            (
+                f"AP {a.label!r}",
+                (
+                    a.hostname,
+                    a.label,
+                    *a.aliases,
+                    *((a.cert_fqdn(acme),) if a.cert else ()),
+                ),
+                a.ipv4,
+                None,
+            )
             for a in aps
         ),
     ]

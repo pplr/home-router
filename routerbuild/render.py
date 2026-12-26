@@ -82,7 +82,7 @@ def write_etc_hosts(cfg: NetworkConfig, out_path: Path) -> None:
     """Write the full ``/etc/hosts`` file for the router rootfs.
 
     Every declared host gets ``<ipv4> <name>.<domain> <name> <aliases...>``
-    so both bare-name and FQDN lookups resolve. The router's own LAN
+    (plus a device's ``fqdns``) so both bare-name and FQDN lookups resolve. The router's own LAN
     address gets the ``router`` short name.
     """
 
@@ -118,7 +118,7 @@ def _render_etc_hosts(cfg: NetworkConfig) -> str:
             names.append(a.cert_fqdn(cfg.acme))
         lines.append(f"{a.ipv4}\t{' '.join(names)}")
     for h in cfg.hosts:
-        names = [f"{h.name}.{domain}", h.name, *h.aliases]
+        names = [f"{h.name}.{domain}", h.name, *h.aliases, *h.fqdns]
         lines.append(f"{h.ipv4}\t{' '.join(names)}")
     return "\n".join(lines) + "\n"
 

@@ -155,7 +155,7 @@ cross-reference, and overloaded `ap_cert = true` as the only marker for "this is
 |---|---|
 | `[router]` | subnets, DHCP pools, `dns_search_domain`, `lan_v6_prefix` |
 | `[acme]` | `domain` + `email` for the APs' LuCI certificates |
-| `[[hosts]]` | **non-AP** devices only (NAS, …); `mac` is what earns a DHCP reservation |
+| `[[hosts]]` | **non-AP** devices only (NAS, …); `mac` is what earns a DHCP reservation, `fqdns` adds local-only full names (no wildcards) |
 | `[aps]` | fleet-wide AP settings (imagebuilder, timezone, packages, `[[aps.ssids]]`) |
 | `[aps.<label>]` | one AP: identity **and** build spec, declared exactly once |
 
@@ -462,6 +462,15 @@ dashboard in one agent; splitting into VM+VL with an external Grafana gives one 
 for the whole fleet and keeps the router headless. **Why not the netdata agent on the APs:**
 node-exporter-lua is current, needs no shared secret, is the canonical OpenWrt exporter, and
 the pull model keeps one pane of glass.
+
+## HTTPS names for the NAS and its apps
+
+The NAS has two static addresses on one interface: `10.0.0.10` (`nas`) keeps the TrueNAS console
+on 80/443 as `nas.verson.lplr.eu`, with a certificate TrueNAS issues itself; `10.0.0.11` (`apps`)
+belongs to a Traefik custom app holding a `*.verson.lplr.eu` wildcard certificate and serving
+`grafana.verson.lplr.eu`. Names come from `[[hosts]].fqdns` through the router's `/etc/hosts`, so
+each app must be listed there *and* routed in `monitoring/traefik/compose.yml`. The NAS's OVH key is
+separate from the router's. Setup steps: `monitoring/traefik/README.md`.
 
 ## TLS Certificates for the APs (ACME / DNS-01)
 

@@ -36,6 +36,8 @@
 #                   the device always gets the declared IPv4.
 #     - WITHOUT   → /etc/hosts + DNS only; the device configures its own
 #                   static IP.
+#   `fqdns` (optional) lists extra full names for the device, served to
+#   LAN clients only, e.g. ["grafana.verson.lplr.eu"]. No wildcards.
 #
 #   Access point → append an [aps.<label>] table (see the existing ones
 #   for the fields), then `./aps/build.py <label>`. No [[hosts]] entry:
@@ -99,6 +101,18 @@ name = "nas"
 ipv4 = "10.0.0.10"
 vlan = "lan"
 mac  = "c8:d3:ff:9e:80:c9"
+# TrueNAS console (ports 80/443 of this address only, see "apps" below).
+fqdns = ["nas.verson.lplr.eu"]
+
+# Second static address on the NAS's one interface, dedicated to the Traefik
+# app (monitoring/traefik/), which routes by hostname. No `mac`: the NAS
+# configures both addresses itself. A new app needs its name here and a
+# router/service pair in monitoring/traefik/compose.yml.
+[[hosts]]
+name = "apps"
+ipv4 = "10.0.0.11"
+vlan = "lan"
+fqdns = ["grafana.verson.lplr.eu"]
 
 # Brother DCP-L2520DW on the IoT SSID. MAC taken from its mDNS hostname
 # (BRW30F7724A0DF1 = Brother wireless + MAC).
