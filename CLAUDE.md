@@ -467,9 +467,9 @@ the pull model keeps one pane of glass.
 
 The NAS has two static addresses on one interface: `10.0.0.10` (`nas`) keeps the TrueNAS console
 on 80/443 as `nas.verson.lplr.eu`, with a certificate TrueNAS issues itself; `10.0.0.11` (`apps`)
-belongs to a Traefik custom app holding a `*.verson.lplr.eu` wildcard certificate and serving
+belongs to the TrueNAS catalog's Traefik app holding a `*.verson.lplr.eu` wildcard certificate and serving
 `grafana.verson.lplr.eu`. Names come from `[[hosts]].fqdns` through the router's `/etc/hosts`, so
-each app must be listed there *and* routed in `monitoring/traefik/compose.yml`. The NAS's OVH key is
+each app must be listed there *and* routed in `monitoring/traefik/dynamic.yml`. The NAS's OVH key is
 separate from the router's. Setup steps: `monitoring/traefik/README.md`.
 
 ## TLS Certificates for the APs (ACME / DNS-01)

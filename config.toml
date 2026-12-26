@@ -107,7 +107,7 @@ fqdns = ["nas.verson.lplr.eu"]
 # Second static address on the NAS's one interface, dedicated to the Traefik
 # app (monitoring/traefik/), which routes by hostname. No `mac`: the NAS
 # configures both addresses itself. A new app needs its name here and a
-# router/service pair in monitoring/traefik/compose.yml.
+# router/service pair in monitoring/traefik/dynamic.yml.
 [[hosts]]
 name = "apps"
 ipv4 = "10.0.0.11"

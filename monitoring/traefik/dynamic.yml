@@ -1,0 +1,17 @@
+# Routes for the TrueNAS catalog's Traefik app; setup is in README.md.
+# Copy to /mnt/apps/traefik/config/dynamic.yml on the NAS. Traefik watches that
+# directory, so no restart is needed.
+#
+# To add an app: a router/service pair here, plus its name in the "apps"
+# host's `fqdns` in config.toml. The wildcard certificate already covers it.
+http:
+  routers:
+    grafana:
+      rule: Host(`grafana.verson.lplr.eu`)
+      entryPoints: [websecure]
+      service: grafana
+  services:
+    grafana:
+      loadBalancer:
+        servers:
+          - url: http://10.0.0.10:30037
