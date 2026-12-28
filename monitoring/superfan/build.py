@@ -69,9 +69,16 @@ def metric_groups(fleet: FleetConfig, net: NetworkConfig) -> list[dict]:
              severity="critical", for_="5m"),
         rule("WanLinkDown", f'node_network_up{{{R},device="wan0"}} == 0',
              "wan0 (Freebox uplink) has no carrier", severity="critical", for_="1m"),
+        # A faulty link is up, drops and recovers within seconds; a sleeping
+        # device (the Switch 2 on ap-ax59u) is down and blips up for 10-20 s,
+        # ~150 changes/day. So count only the changes in minutes that start and
+        # end with carrier up. Blind spot: outages longer than a minute.
         rule("LinkFlapping",
-             'increase(node_network_carrier_changes_total{device!~"lo|br-.*|.*[.].*"}[1h]) > 4',
-             "{{ $labels.instance }} {{ $labels.device }} changed carrier {{ $value }} times in 1h"),
+             'sum_over_time((increase(node_network_carrier_changes_total{device!~"lo|br-.*|.*[.].*"}[1m])'
+             " and on (instance, device) node_network_carrier == 1"
+             " and on (instance, device) (node_network_carrier offset 1m) == 1)[1h:1m]) > 8",
+             "{{ $labels.instance }} {{ $labels.device }} keeps dropping and recovering within a minute:"
+             " {{ $value }} carrier changes in 1h"),
         rule("InterfaceErrors",
              'sum by (instance, device) (increase({__name__=~"node_network_(receive|transmit)_errs_total"}[15m])) > 10',
              "{{ $labels.instance }} {{ $labels.device }}: {{ $value }} rx/tx errors in 15m"),
@@ -315,6 +322,10 @@ def context_md(fleet: FleetConfig, net: NetworkConfig, groups: list[dict]) -> st
         "- `wan0` counters include IPTV (VLAN 100); `br-iptv` has no IP on purpose.",
         "- APs bake one shared dropbear host key; the router pushes LuCI certs daily (futro-ap-certs).",
         "- hostapd logs every (re)association; clients roaming between APs are normal.",
+        "- A wired port that is mostly down and comes up for 10-20 s several times an hour is a sleeping device"
+        " (e.g. the Nintendo Switch 2 on ap-ax59u `lan1`), not a bad cable. A bad cable is the reverse:"
+        " mostly up, with drops of a few seconds. Compare `avg_over_time(node_network_carrier[1h])`"
+        " and the kernel's `Link is Up`/`Link is Down` timestamps.",
         "",
     ]
     return "\n".join(lines)
