@@ -269,6 +269,8 @@ A third, untrusted broadcast domain for IoT devices on VLAN 30. Unlike IPTV (L2 
 
 **Hardware prerequisite:** downstream must be VLAN-aware — a managed switch tagging IoT-port frames with VLAN 30, or a VLAN-capable AP with an IoT SSID bound to VLAN 30. A dumb switch delivers IoT frames untagged on lan0/lan1, defeating the isolation.
 
+**LAN switch:** HP ProCurve 1810G-24 (J9450A), a web-managed gigabit switch with 802.1Q VLAN support. Its VLAN and port configuration lives on the switch itself, not in this repo.
+
 **Service discovery across the boundary.** Link-local discovery protocols don't cross an L3 boundary on their own, so exactly one of them is bridged, selectively:
 
 - **mDNS — reflected.** `avahi-daemon` runs as a pure reflector (`enable-reflector=yes`, `allow-interfaces=br-lan,br-iot`; see `recipes-connectivity/avahi/files/avahi-daemon.conf`). It publishes nothing of the router's own (`publish-hinfo=no`, `publish-workstation=no`), and `wan0` / `br-iptv` are excluded so mDNS never leaks upstream. resolved is pinned off 5353 (`MulticastDNS=no`) so the two never race for the port. The bbappend also pins `PACKAGECONFIG = "dbus"`: the shipped unit is `Type=dbus`, so without D-Bus the daemon runs but never acquires its bus name, readiness never fires, and systemd kills it at the start timeout. This reflector is what lets a LAN-side phone discover an IoT-side speaker; the follow-up unicast is already permitted by `br-lan → br-iot`.
