@@ -114,6 +114,14 @@ ipv4 = "10.0.0.11"
 vlan = "lan"
 fqdns = ["grafana.verson.lplr.eu"]
 
+# HP ProCurve 1810G-24 (J9450A), the web-managed LAN switch. The reservation
+# only applies if the switch's management interface is set to DHCP.
+[[hosts]]
+name = "switch"
+ipv4 = "10.0.0.5"
+vlan = "lan"
+mac  = "9c:8e:99:ba:89:40"
+
 # Brother DCP-L2520DW on the IoT SSID. MAC taken from its mDNS hostname
 # (BRW30F7724A0DF1 = Brother wireless + MAC).
 [[hosts]]

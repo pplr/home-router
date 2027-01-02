@@ -269,7 +269,7 @@ A third, untrusted broadcast domain for IoT devices on VLAN 30. Unlike IPTV (L2 
 
 **Hardware prerequisite:** downstream must be VLAN-aware — a managed switch tagging IoT-port frames with VLAN 30, or a VLAN-capable AP with an IoT SSID bound to VLAN 30. A dumb switch delivers IoT frames untagged on lan0/lan1, defeating the isolation.
 
-**LAN switch:** HP ProCurve 1810G-24 (J9450A), a web-managed gigabit switch with 802.1Q VLAN support. Its VLAN and port configuration lives on the switch itself, not in this repo.
+**LAN switch:** HP ProCurve 1810G-24 (J9450A), a web-managed gigabit switch with 802.1Q VLAN support, declared as `switch` (10.0.0.5) in `config.toml`. Its VLAN and port configuration lives on the switch itself, not in this repo.
 
 **Service discovery across the boundary.** Link-local discovery protocols don't cross an L3 boundary on their own, so exactly one of them is bridged, selectively:
 
